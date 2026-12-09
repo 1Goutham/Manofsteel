@@ -196,10 +196,53 @@
       if (!e.isIntersecting) return;
       e.target.classList.add('in');
       revObs.unobserve(e.target);
+      // plan cards in the phone carousel sit off to the side: reveal the whole deck together
+      if (e.target.parentElement && e.target.parentElement.classList.contains('plans')) {
+        $$('.reveal', e.target.parentElement).forEach((c) => { c.classList.add('in'); revObs.unobserve(c); });
+      }
       $$('[data-count]', e.target).concat(e.target.matches('[data-count]') ? [e.target] : []).forEach(countUp);
     });
   }, { threshold: 0.15 });
   $$('.reveal, .reveal-soft, .display, .eyebrow').forEach((el) => revObs.observe(el));
+
+  /* ================= PHONE: plan carousel + quick-action bar ================= */
+  const plans = $('.plans');
+  const dots = $$('.plans-dots i');
+  if (plans && dots.length) {
+    let q = false;
+    const paint = () => {
+      q = false;
+      const cards = [...plans.children];
+      const x = plans.scrollLeft + plans.clientWidth * 0.35;
+      let idx = 0;
+      cards.forEach((c, i) => { if (c.offsetLeft - plans.offsetLeft <= x) idx = i; });
+      if (plans.scrollLeft + plans.clientWidth >= plans.scrollWidth - 4) idx = cards.length - 1;
+      dots.forEach((d, i) => d.classList.toggle('on', i === idx));
+    };
+    plans.addEventListener('scroll', () => {
+      if (!q) { q = true; requestAnimationFrame(paint); }
+      // the swipe moves the glass too: use its GPU path until it settles
+      root.classList.add('is-scrolling');
+      clearTimeout(settleTimer); settleTimer = setTimeout(settle, 160);
+    }, { passive: true });
+  }
+
+  const mbar = $('.mbar');
+  if (mbar) {
+    const hero = $('#home');
+    const quiet = new Set(); // sections that already offer the same actions
+    let shown = false;
+    const upd = (y) => {
+      const want = y > hero.offsetHeight * 0.75 && quiet.size === 0;
+      if (want !== shown) { shown = want; mbar.classList.toggle('show', want); }
+    };
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => (e.isIntersecting ? quiet.add(e.target) : quiet.delete(e.target)));
+      upd(scrollY);
+    });
+    $$('#customer-enquiry, .cta, .footer').forEach((el) => io.observe(el));
+    scrollJobs.push(upd);
+  }
 
 
   function countUp(el) {

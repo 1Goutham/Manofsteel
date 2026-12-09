@@ -269,7 +269,9 @@ function init() {
     if (!r.width || !r.height) return;
     renderer.setSize(r.width, r.height, false);
     camera.aspect = r.width / r.height;
-    baseZ = camera.aspect < 0.8 ? 6.6 : 5.6;
+    // Portrait (phones): come in close so the fighter fills the stage, but keep room
+    // either side for the idle turn and the rim lights.
+    baseZ = camera.aspect < 0.8 ? Math.min(6.6, Math.max(4.9, 1.9 / camera.aspect)) : 5.6;
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(canvas);

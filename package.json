@@ -1,0 +1,14 @@
+{
+  "name": "man-of-steel-gym",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MAN OF STEEL Gym, Goldwings, Coimbatore — website",
+  "scripts": {
+    "build": "esbuild src/hero3d.js --bundle --minify --format=esm --target=es2020 --outfile=assets/js/hero3d.js",
+    "serve": "npx --yes serve ."
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "three": "^0.187.0"
+  }
+}

@@ -513,7 +513,6 @@ address { font-style: normal; font-size: 1.05rem; line-height: 1.5; }
 .footer p a:hover { color: var(--gold-1); }
 .footer-tag { margin-top: 1rem !important; font-family: var(--display); font-weight: 900; text-transform: uppercase; letter-spacing: .02em; font-size: 1.5rem !important; color: var(--gold-1) !important; }
 .footer-base { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-top: 3rem; padding: 1.4rem 0; border-top: 1px solid var(--line); font-size: .8rem; color: var(--ink-3); }
-.credit a { text-decoration: underline; text-underline-offset: 2px; }
 .footer-giant { font-family: var(--display); font-weight: 900; font-size: 17vw; line-height: .8; text-align: center; white-space: nowrap; margin-bottom: -3vw; background: linear-gradient(180deg, rgba(241,211,138,.18), transparent 80%); -webkit-background-clip: text; background-clip: text; color: transparent; user-select: none; }
 
 /* ---------- Reveal ---------- */

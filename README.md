@@ -35,7 +35,7 @@ Each `.lg` element gets a generated displacement map of a glass slab with a conv
 - Plans: Monthly ₹1,800 · Quarterly ₹4,000 · Half-Yearly ₹7,000 · Annual ₹12,000 · Personal training ₹8,000 (duration to confirm)
 
 ## Credits
-3D model "MMA Fighter" by [3dUVpro](https://sketchfab.com/3dUVpro), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The credit is shown in the site footer.
+3D model "MMA Fighter" by [3dUVpro](https://sketchfab.com/3dUVpro), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The credit is kept in a comment in `index.html` (it is no longer shown on the page).
 
 ## Performance
 - Animations use only `opacity` and `transform`, so the GPU handles them without repainting.

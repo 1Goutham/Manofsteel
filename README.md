@@ -18,7 +18,7 @@ Then open http://localhost:8080.
 - `assets/js/hero3d.js`: three.js hero scene, built from `src/hero3d.js`
 - `assets/models/fighter.glb`: 3D model, slimmed from 8.4 MB to 1.2 MB
 
-Rebuild the 3D bundle after editing `src/hero3d.js`:
+Rebuild after editing `src/hero3d.js`. `npm run build` rebuilds the 3D bundle and copies the site into `dist/`, which Vercel serves (see `vercel.json`):
 
 ```bash
 npm install && npm run build

@@ -14,7 +14,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f1d38a'/%3E%3Cstop offset='1' stop-color='%23c4912c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23090909'/%3E%3Cpath d='M12 46V18h8l12 16 12-16h8v28h-8V31L32 45 20 31v15z' fill='url(%23g)'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800;900&family=Manrope:wght@400;500;600;700&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800;900&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preload" href="assets/models/fighter.glb" as="fetch" crossorigin />
   <link rel="stylesheet" href="assets/css/style.css" />
   <script type="application/ld+json">
@@ -83,16 +83,15 @@
 
       <h1 class="sr-only" id="hero-title">MAN OF STEEL Gym — Built by discipline.</h1>
 
-      <div class="hero-word hero-word--back" aria-hidden="true">
-        <span>MAN OF</span><span>STEEL</span>
+      <div class="hero-word" aria-hidden="true">
+        <span class="hw-line hw-line--sm"><span>MAN OF</span></span>
+        <span class="hw-line"><span>STEEL</span></span>
       </div>
 
-      <canvas id="hero-canvas" data-model="assets/models/fighter.glb" aria-label="3D figure of a fighter. Drag to turn." role="img"></canvas>
+      <canvas id="hero-canvas" data-model="assets/models/fighter.glb" aria-label="3D figure of a fighter under a gym spotlight" role="img"></canvas>
       <div class="hero-loader" aria-hidden="true"><span></span></div>
+      <div class="hero-flash" aria-hidden="true"></div>
 
-      <div class="hero-word hero-word--front" aria-hidden="true">
-        <span>MAN OF</span><span>STEEL</span>
-      </div>
 
       <div class="hero-meta hero-meta--l">
         <span class="dot"></span> Strength starts here · Coimbatore
@@ -100,7 +99,7 @@
       <div class="hero-meta hero-meta--r">Goldwings<br/>Civil Aerodrome Post</div>
 
       <div class="hero-copy">
-        <p class="hero-tag">Built by <em>discipline.</em></p>
+        <p class="hero-tag">Built by <span class="gold-text">discipline.</span></p>
         <p class="hero-lede">Train with purpose at MAN OF STEEL. Build strength with gym equipment and weight training in Goldwings, Coimbatore.</p>
         <div class="hero-actions">
           <a class="btn btn-gold" href="#membership">View membership plans <span aria-hidden="true">→</span></a>
@@ -121,7 +120,6 @@
         <div class="hc-scale" aria-hidden="true"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
       </aside>
 
-      <div class="hero-hint" aria-hidden="true">Drag to turn ⟲</div>
           </section>
 
     <!-- ============ MARQUEE ============ -->
@@ -193,28 +191,28 @@
         </div>
 
         <div class="plans">
-          <article class="plan lg reveal" data-lg="card" data-tilt>
+          <article class="plan lg reveal" data-lg="card">
             <header><span class="plan-name">Monthly</span><span class="plan-len">1 month</span></header>
             <p class="plan-price"><span class="cur">₹</span>1,800</p>
             <p class="plan-per">₹1,800 / month</p>
             <p class="plan-save">Start here, no long commitment</p>
             <a class="btn btn-line" href="#customer-enquiry" data-plan="Monthly — ₹1,800">Choose Monthly</a>
           </article>
-          <article class="plan lg reveal" data-lg="card" data-tilt>
+          <article class="plan lg reveal" data-lg="card">
             <header><span class="plan-name">Quarterly</span><span class="plan-len">3 months</span></header>
             <p class="plan-price"><span class="cur">₹</span>4,000</p>
             <p class="plan-per">≈ ₹1,333 / month</p>
             <p class="plan-save"><b>Save ₹1,400</b> vs. paying monthly</p>
             <a class="btn btn-line" href="#customer-enquiry" data-plan="Quarterly — ₹4,000">Choose Quarterly</a>
           </article>
-          <article class="plan lg reveal" data-lg="card" data-tilt>
+          <article class="plan lg reveal" data-lg="card">
             <header><span class="plan-name">Half-Yearly</span><span class="plan-len">6 months</span></header>
             <p class="plan-price"><span class="cur">₹</span>7,000</p>
             <p class="plan-per">≈ ₹1,167 / month</p>
             <p class="plan-save"><b>Save ₹3,800</b> vs. paying monthly</p>
             <a class="btn btn-line" href="#customer-enquiry" data-plan="Half-Yearly — ₹7,000">Choose Half-Yearly</a>
           </article>
-          <article class="plan plan--feature reveal" data-tilt>
+          <article class="plan plan--feature reveal">
             <span class="plan-badge">Best value</span>
             <header><span class="plan-name">Annual</span><span class="plan-len">12 months</span></header>
             <p class="plan-price"><span class="cur">₹</span>12,000</p>

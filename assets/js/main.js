@@ -8,106 +8,133 @@
 
   /* =======================================================
      LIQUID GLASS
-     For every .lg element we render a displacement map of a
-     rounded glass slab with a convex bezel (refraction strongest
-     at the rim, zero in the flat centre), wrap it in an SVG filter
-     with slight per-channel dispersion, and use it as the
-     element's backdrop-filter. Chromium only; others keep the
-     frosted-glass fallback from CSS.
+     Each .lg element is modelled as a slab of glass (n = 1.5)
+     whose edge is a convex squircle bezel. For every pixel we
+     find the bezel's surface normal, refract a straight-down
+     view ray with Snell's law and store the lateral shift in a
+     displacement map (R = x, G = y). A second map holds the
+     specular reflection of a top-left light on that same curved
+     bezel. The SVG filter: blur the backdrop a little, displace
+     it three times with slightly different strength (R/G/B
+     dispersion), recombine, then add the specular rim.
+     Chromium only; other browsers keep the CSS frosted glass.
      ======================================================= */
+  document.documentElement.classList.add('js');
   const ua = navigator.userAgent;
   const canRefract = /Chrome\/\d+/.test(ua) && !/Firefox|FxiOS|CriOS/.test(ua) &&
     CSS.supports('backdrop-filter', 'url(#a)');
   const defs = $('#lg-defs');
   const NS = 'http://www.w3.org/2000/svg';
   const PRESETS = {
-    nav:   { bezel: 22, scale: 46, blur: 3,  sat: 1.8, disp: 0.06 },
-    pill:  { bezel: 18, scale: 38, blur: 2,  sat: 1.7, disp: 0.06 },
-    card:  { bezel: 34, scale: 70, blur: 4,  sat: 1.8, disp: 0.08 },
-    wide:  { bezel: 34, scale: 70, blur: 5,  sat: 1.8, disp: 0.08 },
-    panel: { bezel: 40, scale: 80, blur: 12, sat: 1.6, disp: 0.07 },
+    //        bezel px, max shift px, backdrop blur, saturation, dispersion, specular strength
+    nav:   { bezel: 20, shift: 22, blur: 1.2, sat: 1.7, disp: 0.10, spec: 0.55 },
+    pill:  { bezel: 16, shift: 16, blur: 0.8, sat: 1.6, disp: 0.10, spec: 0.5 },
+    card:  { bezel: 30, shift: 34, blur: 2.2, sat: 1.7, disp: 0.12, spec: 0.6 },
+    wide:  { bezel: 30, shift: 34, blur: 2.5, sat: 1.7, disp: 0.12, spec: 0.6 },
+    panel: { bezel: 34, shift: 38, blur: 9,   sat: 1.5, disp: 0.10, spec: 0.55 },
   };
-  let lgId = 0;
+  const N_GLASS = 1.5;
+  const LIGHT = [-0.6, -0.8]; // from the top-left, like the hero's key light
+
+  // Bezel profile: height of a convex squircle, t = 0 at the rim, 1 where the glass turns flat.
+  const height = (t) => Math.pow(1 - Math.pow(1 - t, 4), 0.25);
+  // Shift magnitude (0..1) along the bezel from Snell's law.
+  const LUT_N = 256;
+  const SHIFT_LUT = (() => {
+    const out = new Float32Array(LUT_N);
+    let max = 0;
+    for (let i = 0; i < LUT_N; i++) {
+      const t = (i + 0.5) / LUT_N, e = 1 / LUT_N;
+      const slope = (height(Math.min(t + e, 1)) - height(Math.max(t - e, 0))) / (2 * e);
+      const theta = Math.atan(slope);                      // surface tilt
+      const thetaT = Math.asin(Math.sin(theta) / N_GLASS); // refracted angle inside the glass
+      const shift = Math.tan(theta - thetaT) * (1 - height(t) * 0.35);
+      out[i] = shift; max = Math.max(max, shift);
+    }
+    for (let i = 0; i < LUT_N; i++) out[i] /= max || 1;
+    return out;
+  })();
 
   function sdRoundRect(px, py, hw, hh, r) {
     const qx = Math.abs(px) - (hw - r), qy = Math.abs(py) - (hh - r);
-    const ox = Math.max(qx, 0), oy = Math.max(qy, 0);
-    return Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - r;
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
   }
 
-  function displacementMap(w, h, radius, bezel) {
-    const k = 0.5; // render at half resolution, stretched by feImage
+  function glassMaps(w, h, radius, bezel) {
+    const k = w * h > 250000 ? 0.4 : 0.5; // reduced resolution, stretched by feImage
     const cw = Math.max(2, Math.round(w * k)), ch = Math.max(2, Math.round(h * k));
-    const c = document.createElement('canvas');
-    c.width = cw; c.height = ch;
-    const ctx = c.getContext('2d');
-    const img = ctx.createImageData(cw, ch);
-    const d = img.data;
-    const hw = w / 2, hh = h / 2, r = Math.min(radius, hw, hh), b = Math.min(bezel, hw, hh);
+    const mk = () => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; return c; };
+    const dc = mk(), sc = mk();
+    const dctx = dc.getContext('2d'), sctx = sc.getContext('2d');
+    const di = dctx.createImageData(cw, ch), si = sctx.createImageData(cw, ch);
+    const d = di.data, sp = si.data;
+    const hw = w / 2, hh = h / 2, r = Math.min(radius, hw, hh), b = Math.max(4, Math.min(bezel, hw, hh));
     for (let j = 0; j < ch; j++) {
       for (let i = 0; i < cw; i++) {
         const x = (i + 0.5) / k - hw, y = (j + 0.5) / k - hh;
         const s = sdRoundRect(x, y, hw, hh, r);
         const inside = -s;
-        let dx = 0, dy = 0;
-        if (inside > 0 && inside < b) {
-          // inward normal from the SDF gradient
-          const gx = sdRoundRect(x + 1, y, hw, hh, r) - s;
-          const gy = sdRoundRect(x, y + 1, hw, hh, r) - s;
-          const gl = Math.hypot(gx, gy) || 1;
-          const t = inside / b;                      // 0 at rim → 1 at flat
-          // slope of a squircle bezel: steep at the rim, flat inside
-          const slope = Math.pow(1 - t, 3);
-          dx = (-gx / gl) * slope;
-          dy = (-gy / gl) * slope;
-        }
         const o = (j * cw + i) * 4;
-        d[o] = 128 + dx * 127;
-        d[o + 1] = 128 + dy * 127;
-        d[o + 2] = 128;
-        d[o + 3] = 255;
+        let dx = 0, dy = 0, spec = 0;
+        if (inside > 0 && inside < b) {
+          const gx = sdRoundRect(x + 0.5, y, hw, hh, r) - sdRoundRect(x - 0.5, y, hw, hh, r);
+          const gy = sdRoundRect(x, y + 0.5, hw, hh, r) - sdRoundRect(x, y - 0.5, hw, hh, r);
+          const gl = Math.hypot(gx, gy) || 1;
+          const nx = gx / gl, ny = gy / gl;      // outward normal in the plane
+          const t = inside / b;
+          const m = SHIFT_LUT[Math.min(LUT_N - 1, (t * LUT_N) | 0)];
+          dx = -nx * m; dy = -ny * m;             // sample from further in: the rim magnifies inward
+          // specular: the bezel facing the light, sharp near the rim, weaker bounce on the far side
+          const facing = nx * LIGHT[0] + ny * LIGHT[1];
+          const rim = Math.pow(1 - t, 2.2);
+          spec = rim * (Math.pow(Math.max(facing, 0), 3) + 0.28 * Math.pow(Math.max(-facing, 0), 4));
+          // a thin bright line at the very edge, like a polished edge catching light
+          spec += Math.max(0, 1 - inside / 1.6) * (0.35 + 0.65 * Math.max(facing, 0));
+        }
+        d[o] = 128 + dx * 127; d[o + 1] = 128 + dy * 127; d[o + 2] = 128; d[o + 3] = 255;
+        sp[o] = 255; sp[o + 1] = 248; sp[o + 2] = 232; sp[o + 3] = Math.min(1, spec) * 255;
       }
     }
-    ctx.putImageData(img, 0, 0);
-    return c.toDataURL('image/png');
+    dctx.putImageData(di, 0, 0); sctx.putImageData(si, 0, 0);
+    return { disp: dc.toDataURL('image/png'), spec: sc.toDataURL('image/png') };
   }
 
+  let lgId = 0;
   function buildFilter(el) {
     const p = PRESETS[el.dataset.lg] || PRESETS.card;
     const rect = el.getBoundingClientRect();
     const w = Math.round(rect.width), h = Math.round(rect.height);
-    if (w < 4 || h < 4) return;
-    if (el._lgSize === `${w}x${h}`) return;
-    el._lgSize = `${w}x${h}`;
+    if (w < 4 || h < 4 || el._lgSize === w + 'x' + h) return;
+    el._lgSize = w + 'x' + h;
     const br = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-    const url = displacementMap(w, h, Math.min(br, Math.min(w, h) / 2), p.bezel);
-    const id = el._lgId || (el._lgId = `lg-${++lgId}`);
+    const maps = glassMaps(w, h, Math.min(br, Math.min(w, h) / 2), p.bezel);
+    const id = el._lgId || (el._lgId = 'lg-' + (++lgId));
     let f = document.getElementById(id);
     if (!f) { f = document.createElementNS(NS, 'filter'); f.id = id; defs.appendChild(f); }
-    f.setAttribute('x', '0'); f.setAttribute('y', '0');
-    f.setAttribute('width', w); f.setAttribute('height', h);
-    f.setAttribute('filterUnits', 'userSpaceOnUse');
-    f.setAttribute('primitiveUnits', 'userSpaceOnUse');
-    f.setAttribute('color-interpolation-filters', 'sRGB');
-    const s = p.scale;
-    // three displacement passes with slightly different strength → chromatic dispersion at the rim
-    f.innerHTML = `
-      <feImage href="${url}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/>
-      <feDisplacementMap in="SourceGraphic" in2="map" scale="${s}" xChannelSelector="R" yChannelSelector="G" result="dR"/>
-      <feDisplacementMap in="SourceGraphic" in2="map" scale="${s * (1 - p.disp)}" xChannelSelector="R" yChannelSelector="G" result="dG"/>
-      <feDisplacementMap in="SourceGraphic" in2="map" scale="${s * (1 - p.disp * 2)}" xChannelSelector="R" yChannelSelector="G" result="dB"/>
-      <feColorMatrix in="dR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>
-      <feColorMatrix in="dG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>
-      <feColorMatrix in="dB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/>
-      <feBlend in="r" in2="g" mode="screen" result="rg"/>
-      <feBlend in="rg" in2="b" mode="screen"/>`;
-    el.style.setProperty('--lg-filter', `url(#${id}) blur(${p.blur}px) saturate(${p.sat}) brightness(1.06)`);
+    const attrs = { x: 0, y: 0, width: w, height: h, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' };
+    for (const k in attrs) f.setAttribute(k, attrs[k]);
+    const s = p.shift * 2; // feDisplacementMap shifts by scale * (value - 0.5)
+    f.innerHTML =
+      '<feGaussianBlur in="SourceGraphic" stdDeviation="' + p.blur + '" edgeMode="duplicate" result="soft"/>' +
+      '<feImage href="' + maps.disp + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="map"/>' +
+      '<feDisplacementMap in="soft" in2="map" scale="' + s + '" xChannelSelector="R" yChannelSelector="G" result="dR"/>' +
+      '<feDisplacementMap in="soft" in2="map" scale="' + s * (1 - p.disp) + '" xChannelSelector="R" yChannelSelector="G" result="dG"/>' +
+      '<feDisplacementMap in="soft" in2="map" scale="' + s * (1 - p.disp * 2) + '" xChannelSelector="R" yChannelSelector="G" result="dB"/>' +
+      '<feColorMatrix in="dR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>' +
+      '<feColorMatrix in="dG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>' +
+      '<feColorMatrix in="dB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/>' +
+      '<feBlend in="r" in2="g" mode="screen" result="rg"/>' +
+      '<feBlend in="rg" in2="b" mode="screen" result="glass"/>' +
+      '<feImage href="' + maps.spec + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="specRaw"/>' +
+      '<feColorMatrix in="specRaw" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ' + p.spec + ' 0" result="spec"/>' +
+      '<feBlend in="spec" in2="glass" mode="screen"/>';
+    el.style.setProperty('--lg-filter', 'url(#' + id + ') saturate(' + p.sat + ') brightness(1.05)');
     el.classList.add('lg-refract');
   }
 
   const glass = $$('.lg');
   if (canRefract) {
-    let queued = new Set(), raf = 0;
+    const queued = new Set(); let raf = 0;
     const flush = () => { raf = 0; queued.forEach(buildFilter); queued.clear(); };
     const ro = new ResizeObserver((entries) => {
       entries.forEach((e) => queued.add(e.target));
@@ -115,29 +142,6 @@
     });
     glass.forEach((el) => ro.observe(el));
   }
-
-  // Specular highlight follows the pointer (the "light source")
-  let mx = innerWidth * 0.3, my = -200, lightRaf = 0;
-  function updateLight() {
-    lightRaf = 0;
-    for (const el of glass) {
-      const r = el.getBoundingClientRect();
-      if (r.bottom < -50 || r.top > innerHeight + 50) continue;
-      const x = ((mx - r.left) / r.width) * 100;
-      const y = ((my - r.top) / r.height) * 100;
-      el.style.setProperty('--lx', `${Math.max(-20, Math.min(120, x)).toFixed(1)}%`);
-      el.style.setProperty('--ly', `${Math.max(-30, Math.min(130, y)).toFixed(1)}%`);
-    }
-  }
-  const queueLight = () => { if (!lightRaf) lightRaf = requestAnimationFrame(updateLight); };
-  addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; queueLight(); }, { passive: true });
-  addEventListener('scroll', queueLight, { passive: true });
-  if (matchMedia('(hover: none)').matches && !reduceMotion) {
-    // touch screens: let the light drift slowly instead
-    const drift = (t) => { mx = innerWidth * (0.5 + 0.45 * Math.sin(t / 2600)); my = innerHeight * (0.3 + 0.3 * Math.cos(t / 3400)); updateLight(); requestAnimationFrame(drift); };
-    requestAnimationFrame(drift);
-  }
-  updateLight();
 
   /* ================= NAV ================= */
   const nav = $('.nav');
@@ -168,9 +172,13 @@
   ['home', 'training', 'membership', 'visit', 'customer-enquiry'].forEach((id) => { const s = document.getElementById(id); if (s) secObs.observe(s); });
 
   /* ================= REVEAL ================= */
-  $$('.plans .reveal, .stats .reveal, .pillars .reveal').forEach((el, i, arr) => {
+  $$('.plans .reveal, .stats .reveal, .pillars .reveal').forEach((el) => {
     const siblings = [...el.parentElement.children];
     el.style.setProperty('--d', `${siblings.indexOf(el) * 0.08}s`);
+  });
+  $$('.display').forEach((h) => {
+    const parts = h.innerHTML.split(/<br\s*\/?>/i);
+    h.innerHTML = parts.map((html, i) => `<span class="dl"><span class="dl-in" style="--i:${i}">${html.trim()}</span></span>`).join('');
   });
   const revObs = new IntersectionObserver((entries) => {
     entries.forEach((e) => {
@@ -180,7 +188,7 @@
       $$('[data-count]', e.target).concat(e.target.matches('[data-count]') ? [e.target] : []).forEach(countUp);
     });
   }, { threshold: 0.15 });
-  $$('.reveal').forEach((el) => revObs.observe(el));
+  $$('.reveal, .display, .eyebrow').forEach((el) => revObs.observe(el));
 
   function countUp(el) {
     const to = +el.dataset.count;
@@ -208,18 +216,6 @@
     addEventListener('scroll', onScroll, { passive: true });
     onScroll();
   });
-
-  /* ================= TILT ================= */
-  if (!reduceMotion && matchMedia('(hover: hover)').matches) {
-    $$('[data-tilt]').forEach((card) => {
-      card.addEventListener('pointermove', (e) => {
-        const r = card.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-        card.style.transform = `rotateX(${(-y * 8).toFixed(2)}deg) rotateY(${(x * 10).toFixed(2)}deg) translateZ(10px)`;
-      });
-      card.addEventListener('pointerleave', () => { card.style.transform = ''; });
-    });
-  }
 
   /* ================= LIVE HOURS (IST) ================= */
   const SESSIONS = [[300, 600], [1020, 1260]]; // minutes: 5–10 AM, 5–9 PM

@@ -188,7 +188,17 @@
       $$('[data-count]', e.target).concat(e.target.matches('[data-count]') ? [e.target] : []).forEach(countUp);
     });
   }, { threshold: 0.15 });
-  $$('.reveal, .display, .eyebrow').forEach((el) => revObs.observe(el));
+  $$('.reveal, .reveal-soft, .display, .eyebrow').forEach((el) => revObs.observe(el));
+
+  // Hero: sweep a highlight across the gold wordmark once the lights are on
+  const hero = $('.hero');
+  const sweep = $('#mosSweepAnim');
+  if (hero && sweep && typeof sweep.beginElement === 'function') {
+    const go = () => { if (hero.classList.contains('lit')) { mo.disconnect(); setTimeout(() => sweep.beginElement(), 350); } };
+    const mo = new MutationObserver(go);
+    mo.observe(hero, { attributes: true, attributeFilter: ['class'] });
+    go();
+  }
 
   function countUp(el) {
     const to = +el.dataset.count;

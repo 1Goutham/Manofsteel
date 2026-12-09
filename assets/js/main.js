@@ -60,7 +60,7 @@
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
   }
 
-  function glassMaps(w, h, radius, bezel) {
+  function glassMaps(w, h, radius, bezel, specK) {
     const k = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(900000 / (w * h))); // sharp maps, capped for big panels
     const cw = Math.max(2, Math.round(w * k)), ch = Math.max(2, Math.round(h * k));
     const mk = () => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; return c; };
@@ -93,7 +93,7 @@
           spec += edge * (0.18 + 0.82 * lit);
         }
         d[o] = 128 + dx * 127; d[o + 1] = 128 + dy * 127; d[o + 2] = 128; d[o + 3] = 255;
-        sp[o] = 255; sp[o + 1] = 248; sp[o + 2] = 232; sp[o + 3] = Math.min(1, spec) * 255;
+        sp[o] = 255; sp[o + 1] = 248; sp[o + 2] = 232; sp[o + 3] = Math.min(1, spec) * specK * 255;
       }
     }
     dctx.putImageData(di, 0, 0); sctx.putImageData(si, 0, 0);
@@ -108,7 +108,7 @@
     if (w < 4 || h < 4 || el._lgSize === w + 'x' + h) return;
     el._lgSize = w + 'x' + h;
     const br = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-    const maps = glassMaps(w, h, Math.min(br, Math.min(w, h) / 2), p.bezel);
+    const maps = glassMaps(w, h, Math.min(br, Math.min(w, h) / 2), p.bezel, p.spec);
     const id = el._lgId || (el._lgId = 'lg-' + (++lgId));
     let f = document.getElementById(id);
     if (!f) { f = document.createElementNS(NS, 'filter'); f.id = id; defs.appendChild(f); }
@@ -118,18 +118,12 @@
     f.innerHTML =
       '<feGaussianBlur in="SourceGraphic" stdDeviation="' + p.blur + '" edgeMode="duplicate" result="soft"/>' +
       '<feImage href="' + maps.disp + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="map"/>' +
-      '<feDisplacementMap in="soft" in2="map" scale="' + s + '" xChannelSelector="R" yChannelSelector="G" result="dR"/>' +
-      '<feDisplacementMap in="soft" in2="map" scale="' + s * (1 - p.disp) + '" xChannelSelector="R" yChannelSelector="G" result="dG"/>' +
-      '<feDisplacementMap in="soft" in2="map" scale="' + s * (1 - p.disp * 2) + '" xChannelSelector="R" yChannelSelector="G" result="dB"/>' +
-      '<feColorMatrix in="dR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>' +
-      '<feColorMatrix in="dG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>' +
-      '<feColorMatrix in="dB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/>' +
-      '<feBlend in="r" in2="g" mode="screen" result="rg"/>' +
-      '<feBlend in="rg" in2="b" mode="screen" result="glass"/>' +
-      '<feImage href="' + maps.spec + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="specRaw"/>' +
-      '<feColorMatrix in="specRaw" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ' + p.spec + ' 0" result="spec"/>' +
+      '<feDisplacementMap in="soft" in2="map" scale="' + s + '" xChannelSelector="R" yChannelSelector="G" result="glass"/>' +
+      '<feImage href="' + maps.spec + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="spec"/>' +
       '<feBlend in="spec" in2="glass" mode="screen"/>';
     el.style.setProperty('--lg-filter', 'url(#' + id + ') saturate(' + p.sat + ')');
+    // same blur + tint, GPU only: used while the page is moving (see .is-scrolling)
+    el.style.setProperty('--lg-fast', 'blur(' + p.blur + 'px) saturate(' + p.sat + ')');
     el.classList.add('lg-refract');
   }
 
@@ -144,17 +138,33 @@
     glass.forEach((el) => ro.observe(el));
   }
 
+  /* ================= SCROLL (batched to one update per frame) ================= */
+  const scrollJobs = [];
+  let scrollQueued = false;
+  const runScrollJobs = () => { scrollQueued = false; const y = scrollY; for (const fn of scrollJobs) fn(y); };
+  // While the page moves, glass uses its GPU path; full refraction returns once it settles.
+  const root = document.documentElement;
+  let settleTimer = 0;
+  const settle = () => root.classList.remove('is-scrolling');
+  addEventListener('scroll', () => {
+    if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(runScrollJobs); }
+    if (!root.classList.contains('is-scrolling')) root.classList.add('is-scrolling');
+    clearTimeout(settleTimer); settleTimer = setTimeout(settle, 160);
+  }, { passive: true });
+
   /* ================= NAV ================= */
   const nav = $('.nav');
   const toggle = $('.nav-toggle');
   const menu = $('#mobile-menu');
   let lastY = scrollY;
-  addEventListener('scroll', () => {
-    const y = scrollY;
-    const hide = y > lastY && y > 300 && menu.hidden;
-    nav.classList.toggle('is-hidden', hide);
+  let navHidden = false;
+  scrollJobs.push((y) => {
+    const hide = y > lastY + 2 && y > 300 && menu.hidden;
+    const show = y < lastY - 2 || y <= 300;
+    if (hide && !navHidden) { navHidden = true; nav.classList.add('is-hidden'); }
+    else if (show && navHidden) { navHidden = false; nav.classList.remove('is-hidden'); }
     lastY = y;
-  }, { passive: true });
+  });
   toggle.addEventListener('click', () => {
     const open = toggle.getAttribute('aria-expanded') !== 'true';
     toggle.setAttribute('aria-expanded', open);
@@ -209,14 +219,18 @@
     const words = p.textContent.trim().split(/\s+/);
     p.innerHTML = words.map((w) => `<span class="w">${w}</span>`).join(' ');
     const spans = $$('.w', p);
+    let near = false, lit = -1;
+    new IntersectionObserver(([e]) => { near = e.isIntersecting; if (near) onScroll(); }, { rootMargin: '30% 0px' }).observe(p);
     const onScroll = () => {
+      if (!near) return;
       const r = p.getBoundingClientRect();
       const prog = Math.min(Math.max((innerHeight * 0.85 - r.top) / (r.height + innerHeight * 0.35), 0), 1);
       const n = Math.round(prog * spans.length);
+      if (n === lit) return;
+      lit = n;
       spans.forEach((s, i) => s.classList.toggle('on', i < n));
     };
-    addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
+    scrollJobs.push(onScroll);
   });
 
   /* ================= LIVE HOURS (IST) ================= */

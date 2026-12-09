@@ -47,7 +47,11 @@ function init() {
     stage.classList.add('lit');
     return;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Adaptive resolution: start sharp, step down only if frames run long, back up when there's headroom
+  const MAX_PR = Math.min(window.devicePixelRatio || 1, 2);
+  const MIN_PR = 0.75; // only reached on very weak GPUs
+  let pixelRatio = MAX_PR;
+  renderer.setPixelRatio(pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -274,11 +278,29 @@ function init() {
   let visible = true;
   new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(stage);
 
+  let lastFrame = 0, frameAvg = 16, lastChange = performance.now();
+  function setPR(v) {
+    pixelRatio = Math.max(MIN_PR, Math.min(MAX_PR, v));
+    renderer.setPixelRatio(pixelRatio);
+    dustMat.uniforms.uPx.value = pixelRatio;
+    resize();
+    lastChange = performance.now();
+  }
+
   const t0 = performance.now();
   function frame() {
     requestAnimationFrame(frame);
-    if (!visible) return;
+    if (!visible || document.hidden) { lastFrame = 0; return; }
     const now = performance.now();
+    if (lastFrame) {
+      const dt = Math.min(now - lastFrame, 100);
+      frameAvg += (dt - frameAvg) * 0.1;
+      if (now - lastChange > 1000) {
+        if (frameAvg > 20 && pixelRatio > MIN_PR) setPR(pixelRatio - 0.25);
+        else if (frameAvg < 13 && pixelRatio < MAX_PR) setPR(pixelRatio + 0.25);
+      }
+    }
+    lastFrame = now;
     const t = (now - t0) / 1000;
     pointer.x += (pointer.tx - pointer.x) * 0.04;
     pointer.y += (pointer.ty - pointer.y) * 0.04;

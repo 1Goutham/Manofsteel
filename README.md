@@ -16,6 +16,7 @@ Then open http://localhost:8080.
 - `assets/css/style.css`: theme, liquid glass, layout
 - `assets/js/main.js`: liquid-glass refraction engine, live opening hours (IST), WhatsApp enquiry form, reveals
 - `assets/js/hero3d.js`: three.js hero scene, built from `src/hero3d.js`
+- `assets/js/smooth.js`: inertia smooth scrolling (Lenis), built from `src/smooth.js`
 - `assets/models/fighter.glb`: 3D model, slimmed from 8.4 MB to 1.2 MB
 
 Rebuild after editing `src/hero3d.js`. `npm run build` rebuilds the 3D bundle and copies the site into `dist/`, which Vercel serves (see `vercel.json`):
@@ -35,3 +36,8 @@ Each `.lg` element gets a generated displacement map of a glass slab with a conv
 
 ## Credits
 3D model "MMA Fighter" by [3dUVpro](https://sketchfab.com/3dUVpro), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The credit is shown in the site footer.
+
+## Performance
+- Animations use only `opacity` and `transform`, so the GPU handles them without repainting.
+- Liquid glass renders full refraction when the page is still. While it scrolls, it switches to the same blur and tint drawn on the GPU (`html.is-scrolling`), then switches back about 150 ms after scrolling stops.
+- The hero's 3D adjusts its resolution to keep frames under about 16 ms, and pauses when off screen or when the tab is hidden.

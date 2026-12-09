@@ -27,11 +27,11 @@
   const NS = 'http://www.w3.org/2000/svg';
   const PRESETS = {
     //        bezel px, max shift px, backdrop blur, saturation, dispersion, specular strength
-    nav:   { bezel: 20, shift: 22, blur: 1.2, sat: 1.7, disp: 0.10, spec: 0.55 },
-    pill:  { bezel: 16, shift: 16, blur: 0.8, sat: 1.6, disp: 0.10, spec: 0.5 },
-    card:  { bezel: 30, shift: 34, blur: 2.2, sat: 1.7, disp: 0.12, spec: 0.6 },
-    wide:  { bezel: 30, shift: 34, blur: 2.5, sat: 1.7, disp: 0.12, spec: 0.6 },
-    panel: { bezel: 34, shift: 38, blur: 9,   sat: 1.5, disp: 0.10, spec: 0.55 },
+    nav:   { bezel: 14, shift: 12, blur: 1.5, sat: 1.4, disp: 0.05, spec: 0.75 },
+    pill:  { bezel: 12, shift: 9,  blur: 1,   sat: 1.4, disp: 0.05, spec: 0.7 },
+    card:  { bezel: 18, shift: 16, blur: 3,   sat: 1.4, disp: 0.06, spec: 0.8 },
+    wide:  { bezel: 18, shift: 16, blur: 3,   sat: 1.4, disp: 0.06, spec: 0.8 },
+    panel: { bezel: 20, shift: 18, blur: 10,  sat: 1.3, disp: 0.05, spec: 0.75 },
   };
   const N_GLASS = 1.5;
   const LIGHT = [-0.6, -0.8]; // from the top-left, like the hero's key light
@@ -61,7 +61,7 @@
   }
 
   function glassMaps(w, h, radius, bezel) {
-    const k = w * h > 250000 ? 0.4 : 0.5; // reduced resolution, stretched by feImage
+    const k = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(900000 / (w * h))); // sharp maps, capped for big panels
     const cw = Math.max(2, Math.round(w * k)), ch = Math.max(2, Math.round(h * k));
     const mk = () => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; return c; };
     const dc = mk(), sc = mk();
@@ -86,10 +86,11 @@
           dx = -nx * m; dy = -ny * m;             // sample from further in: the rim magnifies inward
           // specular: the bezel facing the light, sharp near the rim, weaker bounce on the far side
           const facing = nx * LIGHT[0] + ny * LIGHT[1];
-          const rim = Math.pow(1 - t, 2.2);
-          spec = rim * (Math.pow(Math.max(facing, 0), 3) + 0.28 * Math.pow(Math.max(-facing, 0), 4));
+          const lit = Math.pow(Math.max(facing, 0), 2) + 0.35 * Math.pow(Math.max(-facing, 0), 3);
+          spec = Math.pow(1 - t, 9) * lit * 0.55;
           // a thin bright line at the very edge, like a polished edge catching light
-          spec += Math.max(0, 1 - inside / 1.6) * (0.35 + 0.65 * Math.max(facing, 0));
+          const edge = Math.min(1, Math.max(0, 1.4 - inside) ); // ~1px, anti-aliased
+          spec += edge * (0.18 + 0.82 * lit);
         }
         d[o] = 128 + dx * 127; d[o + 1] = 128 + dy * 127; d[o + 2] = 128; d[o + 3] = 255;
         sp[o] = 255; sp[o + 1] = 248; sp[o + 2] = 232; sp[o + 3] = Math.min(1, spec) * 255;
@@ -102,8 +103,8 @@
   let lgId = 0;
   function buildFilter(el) {
     const p = PRESETS[el.dataset.lg] || PRESETS.card;
-    const rect = el.getBoundingClientRect();
-    const w = Math.round(rect.width), h = Math.round(rect.height);
+    // layout size, not getBoundingClientRect: reveal animations scale the element while it's measured
+    const w = el.offsetWidth, h = el.offsetHeight;
     if (w < 4 || h < 4 || el._lgSize === w + 'x' + h) return;
     el._lgSize = w + 'x' + h;
     const br = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
@@ -128,7 +129,7 @@
       '<feImage href="' + maps.spec + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="specRaw"/>' +
       '<feColorMatrix in="specRaw" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ' + p.spec + ' 0" result="spec"/>' +
       '<feBlend in="spec" in2="glass" mode="screen"/>';
-    el.style.setProperty('--lg-filter', 'url(#' + id + ') saturate(' + p.sat + ') brightness(1.05)');
+    el.style.setProperty('--lg-filter', 'url(#' + id + ') saturate(' + p.sat + ')');
     el.classList.add('lg-refract');
   }
 

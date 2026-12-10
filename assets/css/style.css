@@ -139,9 +139,11 @@ a { color: inherit; text-decoration: none; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.lg.lg-refract::before { opacity: 0; transition: opacity .25s; }
-html.is-scrolling .lg.lg-refract { -webkit-backdrop-filter: var(--lg-fast); backdrop-filter: var(--lg-fast); }
-html.is-scrolling .lg.lg-refract::before { opacity: .55; transition: none; }
+/* refracting glass: the rim light baked from the bezel shape replaces the gradient rim */
+.lg.lg-refract::before {
+  padding: 0; -webkit-mask: none; mask: none;
+  background: var(--lg-spec) 0 0 / 100% 100% no-repeat;
+}
 /* surface: faint top sheen and the warm caustic that glass throws near its lower edge */
 .lg::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;

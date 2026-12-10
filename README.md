@@ -39,5 +39,5 @@ Each `.lg` element gets a generated displacement map of a glass slab with a conv
 
 ## Performance
 - Animations use only `opacity` and `transform`, so the GPU handles them without repainting.
-- Liquid glass renders full refraction when the page is still. While it scrolls, it switches to the same blur and tint drawn on the GPU (`html.is-scrolling`), then switches back about 150 ms after scrolling stops.
+- Liquid glass looks the same whether the page is still or scrolling. The SVG filter does only the refraction (one displacement map); blur and tint are native CSS filters chained after it, and the specular rim is a pre-rendered image layer, which keeps it cheap enough to stay on while scrolling.
 - The hero's 3D adjusts its resolution to keep frames under about 16 ms, and pauses when off screen or when the tab is hidden.

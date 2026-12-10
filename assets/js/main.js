@@ -115,15 +115,14 @@
     const attrs = { x: 0, y: 0, width: w, height: h, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' };
     for (const k in attrs) f.setAttribute(k, attrs[k]);
     const s = p.shift * 2; // feDisplacementMap shifts by scale * (value - 0.5)
+    // The SVG filter does only the refraction. Blur and tint run as native CSS filters after it,
+    // and the specular highlight is a plain image layer (::before), so the glass stays the
+    // same while the page scrolls and is cheap enough to never switch to a stand-in.
     f.innerHTML =
-      '<feGaussianBlur in="SourceGraphic" stdDeviation="' + p.blur + '" edgeMode="duplicate" result="soft"/>' +
       '<feImage href="' + maps.disp + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="map"/>' +
-      '<feDisplacementMap in="soft" in2="map" scale="' + s + '" xChannelSelector="R" yChannelSelector="G" result="glass"/>' +
-      '<feImage href="' + maps.spec + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="spec"/>' +
-      '<feBlend in="spec" in2="glass" mode="screen"/>';
-    el.style.setProperty('--lg-filter', 'url(#' + id + ') saturate(' + p.sat + ')');
-    // same blur + tint, GPU only: used while the page is moving (see .is-scrolling)
-    el.style.setProperty('--lg-fast', 'blur(' + p.blur + 'px) saturate(' + p.sat + ')');
+      '<feDisplacementMap in="SourceGraphic" in2="map" scale="' + s + '" xChannelSelector="R" yChannelSelector="G"/>';
+    el.style.setProperty('--lg-filter', 'url(#' + id + ') blur(' + p.blur + 'px) saturate(' + p.sat + ')');
+    el.style.setProperty('--lg-spec', 'url(' + maps.spec + ')');
     el.classList.add('lg-refract');
   }
 
@@ -142,14 +141,8 @@
   const scrollJobs = [];
   let scrollQueued = false;
   const runScrollJobs = () => { scrollQueued = false; const y = scrollY; for (const fn of scrollJobs) fn(y); };
-  // While the page moves, glass uses its GPU path; full refraction returns once it settles.
-  const root = document.documentElement;
-  let settleTimer = 0;
-  const settle = () => root.classList.remove('is-scrolling');
   addEventListener('scroll', () => {
     if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(runScrollJobs); }
-    if (!root.classList.contains('is-scrolling')) root.classList.add('is-scrolling');
-    clearTimeout(settleTimer); settleTimer = setTimeout(settle, 160);
   }, { passive: true });
 
   /* ================= NAV ================= */
@@ -221,9 +214,6 @@
     };
     plans.addEventListener('scroll', () => {
       if (!q) { q = true; requestAnimationFrame(paint); }
-      // the swipe moves the glass too: use its GPU path until it settles
-      root.classList.add('is-scrolling');
-      clearTimeout(settleTimer); settleTimer = setTimeout(settle, 160);
     }, { passive: true });
   }
 

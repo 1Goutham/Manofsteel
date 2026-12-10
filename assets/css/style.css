@@ -472,6 +472,15 @@ address { font-style: normal; font-size: 1.05rem; line-height: 1.5; }
 .phone span { color: var(--gold-1); font-weight: 700; padding-right: .6rem; border-right: 1px solid rgba(255,255,255,.12); }
 .phone input { border: 0; background: transparent; box-shadow: none; padding-left: 0; }
 .phone input:focus { box-shadow: none; background: transparent; }
+/* Browser autofill: keep our dark glass field instead of the light-blue fill.
+   The fill colour can't be overridden directly, so its change is delayed forever. */
+.field input:-webkit-autofill, .field input:-webkit-autofill:hover, .field input:-webkit-autofill:focus,
+.field textarea:-webkit-autofill, .field select:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink); caret-color: var(--gold-1);
+  transition: background-color 9999s ease-out 0s, color 9999s ease-out 0s, border-color .25s, box-shadow .25s;
+}
+.field input:autofill { -webkit-text-fill-color: var(--ink); }
+.phone input:-webkit-autofill { font: 500 1rem var(--body); }
 .select { position: relative; }
 .select::after { content: ""; position: absolute; right: 1rem; top: 50%; width: 8px; height: 8px; border-right: 2px solid var(--gold-1); border-bottom: 2px solid var(--gold-1); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
 .select select { appearance: none; -webkit-appearance: none; padding-right: 2.5rem; cursor: pointer; }
